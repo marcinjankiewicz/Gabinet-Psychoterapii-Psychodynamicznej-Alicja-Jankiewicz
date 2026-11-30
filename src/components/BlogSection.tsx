@@ -18,7 +18,19 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { BlogPost } from '../types';
-import { fetchBlogPosts, saveBlogPost, deleteBlogPost, uploadBlogImage } from '../lib/firebase';
+import {
+  fetchBlogPosts,
+  saveBlogPost,
+  deleteBlogPost,
+  sortBlogPosts,
+  signInAdmin,
+  signOutAdmin,
+  sendAdminVerificationEmail,
+  subscribeToAdminAuth,
+  DEFAULT_ADMIN_EMAIL,
+} from '../lib/firebase';
+import { compressBlogImage } from '../lib/imageCompressor';
+import type { User } from 'firebase/auth';
 import { slugify } from '../lib/slugify';
 import BlogContentRenderer from './BlogContentRenderer';
 import { CANONICAL_BASE_URL, parsePolishDateToIso, usePageSeo } from '../hooks/usePageSeo';
@@ -60,6 +72,16 @@ const generateSlug = (text: string): string => {
     .replace(/-+$/, '');
 };
 
+function getInitialPreloadedBlogList(): BlogPost[] {
+  if (typeof window === 'undefined') return [];
+  const preloaded = window.__PRERENDERED_BLOG_LIST__;
+  if (!Array.isArray(preloaded) || preloaded.length === 0) return [];
+  return preloaded.map((item) => ({
+    ...item,
+    content: item.content || '',
+  }));
+}
+
 export default function BlogSection({
   onBackToHome,
   onOpenBooking,
@@ -67,7 +89,7 @@ export default function BlogSection({
   onSelectPostSlug,
 }: BlogSectionProps) {
   const navigate = useNavigate();
-  const [posts, setPosts] = useState<BlogPost[]>([]);
+  const [posts, setPosts] = useState<BlogPost[]>(getInitialPreloadedBlogList);
   const [selectedCategory, setSelectedCategory] = useState('Wszystkie');
   const [selectedPost, setSelectedPost] = useState<BlogPost | null>(null);
 
@@ -83,11 +105,16 @@ export default function BlogSection({
     }
   };
   
-  // Admin Mode states
-  const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
+  // Admin Mode states (Firebase Authentication)
+  const [adminUser, setAdminUser] = useState<User | null>(null);
+  const [isAdminEmailVerified, setIsAdminEmailVerified] = useState(false);
+  const isAdminUnlocked = !!adminUser && isAdminEmailVerified;
   const [showAdminLogin, setShowAdminLogin] = useState(false);
+  const [emailInput, setEmailInput] = useState(DEFAULT_ADMIN_EMAIL);
   const [passwordInput, setPasswordInput] = useState('');
-  const [passwordError, setPasswordError] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
 
@@ -98,8 +125,9 @@ export default function BlogSection({
   const [formExcerpt, setFormExcerpt] = useState('');
   const [formContent, setFormContent] = useState('');
   const [formImage, setFormImage] = useState<string>('');
-  const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
-  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [isCompressingImage, setIsCompressingImage] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [compressedImageInfo, setCompressedImageInfo] = useState<string | null>(null);
   const [formPresetStyle, setFormPresetStyle] = useState('bg-gradient-to-br from-[#455a65]/20 to-[#4c6455]/30');
   const [formDate, setFormDate] = useState('');
   const [formIsPinned, setFormIsPinned] = useState(false);
@@ -110,13 +138,12 @@ export default function BlogSection({
 
   const [isLoading, setIsLoading] = useState(false);
 
-  // Load and save logic
+  // Load and save logic (odświeżanie w tle bez czyszczenia wyprerenderowanej listy)
   const loadPostsFromFirebase = async () => {
     setIsLoading(true);
     try {
       const dbPosts = await fetchBlogPosts();
       setPosts(dbPosts);
-      // POPRAWIONE: Aktualizacja lokalnego cache zaraz po udanym pobraniu z bazy
       localStorage.setItem('alicja_jankiewicz_blog_posts_v2', JSON.stringify(dbPosts));
     } catch (e) {
       console.error('Failed to fetch from Firebase, reading backup cache:', e);
@@ -124,13 +151,15 @@ export default function BlogSection({
       if (saved) {
         try {
           const parsed: BlogPost[] = JSON.parse(saved);
-          const normalized = parsed.map((p) => ({
-            ...p,
-            slug: p.slug || slugify(p.title || '') || p.id,
-          }));
-          setPosts(normalized);
-        } catch (err) {
-          setPosts(DEFAULT_POSTS);
+          const normalized = sortBlogPosts(
+            parsed.map((p) => ({
+              ...p,
+              slug: p.slug || slugify(p.title || '') || p.id,
+            }))
+          );
+          setPosts((prev) => (normalized.length > 0 ? normalized : prev));
+        } catch {
+          setPosts((prev) => (prev.length > 0 ? prev : DEFAULT_POSTS));
         }
       }
     } finally {
@@ -140,6 +169,19 @@ export default function BlogSection({
 
   useEffect(() => {
     loadPostsFromFirebase();
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToAdminAuth((user) => {
+      setAdminUser(user);
+      setIsAdminEmailVerified(!!user?.emailVerified);
+      if (user && user.emailVerified) {
+        setShowAdminLogin(false);
+        setAuthError(null);
+        setPasswordInput('');
+      }
+    });
+    return () => unsubscribe();
   }, []);
 
   // Synchronize selectedPost with URL slug (/blog/:slug or /blog)
@@ -216,36 +258,110 @@ export default function BlogSection({
     localStorage.setItem('alicja_jankiewicz_blog_posts_v2', JSON.stringify(newPosts));
   };
 
-  const hashPassword = async (password: string): Promise<string> => {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(password);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-  };
-
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const hashedInput = await hashPassword(passwordInput);
-    if (hashedInput === '71ad2d450f3e7be9b6e385ac2d363c1ef93ccd43a00dc2a4895b519cdfcdaecc') {
-      setIsAdminUnlocked(true);
-      setShowAdminLogin(false);
-      setPasswordError(false);
+    if (!emailInput.trim() || !passwordInput) {
+      setAuthError('Wpisz adres e-mail oraz hasło.');
+      return;
+    }
+
+    setIsAuthenticating(true);
+    setAuthError(null);
+    setVerificationSent(false);
+    try {
+      const user = await signInAdmin(emailInput, passwordInput);
+      setAdminUser(user);
+      setIsAdminEmailVerified(user.emailVerified);
       setPasswordInput('');
-    } else {
-      setPasswordError(true);
+      if (user.emailVerified) {
+        setShowAdminLogin(false);
+      }
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: string }).code)
+          : err instanceof Error
+          ? err.message
+          : '';
+
+      if (code.includes('auth/unauthorized-email')) {
+        setAuthError('To konto nie ma uprawnień administratora bloga.');
+      } else if (code.includes('auth/too-many-requests')) {
+        setAuthError('Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za kilka minut.');
+      } else if (code.includes('auth/network-request-failed')) {
+        setAuthError('Brak połączenia z serwerem uwierzytelniania. Sprawdź internet.');
+      } else {
+        setAuthError('Niepoprawny adres e-mail lub hasło. Spróbuj ponownie.');
+      }
+    } finally {
+      setIsAuthenticating(false);
     }
   };
 
-  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setSelectedImageFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormImage(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+  const handleAdminLogout = async () => {
+    try {
+      await signOutAdmin();
+      setAdminUser(null);
+      setIsAdminEmailVerified(false);
+      setIsAddingNew(false);
+      setEditingPostId(null);
+      setVerificationSent(false);
+    } catch (err) {
+      console.error('Sign out failed:', err);
+    }
+  };
+
+  const handleSendVerification = async () => {
+    try {
+      await sendAdminVerificationEmail();
+      setVerificationSent(true);
+      setAuthError(null);
+    } catch {
+      setAuthError('Nie udało się wysłać linku weryfikacyjnego. Spróbuj za chwilę.');
+    }
+  };
+
+  const handleRefreshVerificationStatus = async () => {
+    if (!adminUser) return;
+    try {
+      await adminUser.reload();
+      await adminUser.getIdToken(true);
+      if (adminUser.emailVerified) {
+        setIsAdminEmailVerified(true);
+        setShowAdminLogin(false);
+        setAuthError(null);
+      } else {
+        setAuthError('Adres e-mail nie został jeszcze potwierdzony. Kliknij link w otrzymanej wiadomości.');
+      }
+    } catch {
+      setAuthError('Nie udało się odświeżyć statusu konta.');
+    }
+  };
+
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    setImageError(null);
+    setCompressedImageInfo(null);
+    setIsCompressingImage(true);
+    try {
+      const result = await compressBlogImage(file);
+      const formatLabel = result.dataUrl.startsWith('data:image/webp') ? 'WebP' : 'JPEG';
+      setFormImage(result.dataUrl);
+      setCompressedImageInfo(
+        `Zoptymalizowano: ${result.sizeKb} KB (${formatLabel}, ${result.width}×${result.height} px)`
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Nie udało się przetworzyć wybranego zdjęcia. Spróbuj użyć innego pliku.';
+      setImageError(message);
+    } finally {
+      setIsCompressingImage(false);
+      input.value = '';
     }
   };
 
@@ -271,7 +387,9 @@ export default function BlogSection({
     setFormExcerpt('');
     setFormContent('');
     setFormImage('');
-    setSelectedImageFile(null);
+    setImageError(null);
+    setCompressedImageInfo(null);
+    setIsCompressingImage(false);
     setFormPresetStyle('bg-gradient-to-br from-[#455a65]/20 to-[#4c6455]/30');
     setFormDate(formattedDate);
     setFormIsPinned(false);
@@ -286,7 +404,9 @@ export default function BlogSection({
     setFormExcerpt(post.excerpt);
     setFormContent(post.content);
     setFormImage(post.image || '');
-    setSelectedImageFile(null);
+    setImageError(null);
+    setCompressedImageInfo(null);
+    setIsCompressingImage(false);
     setFormPresetStyle(post.imagePlaceholderStyle || 'bg-gradient-to-br from-[#455a65]/20 to-[#4c6455]/30');
     setFormDate(post.date);
     setFormIsPinned(!!post.isPinned);
@@ -314,6 +434,7 @@ export default function BlogSection({
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCompressingImage) return;
     if (!formTitle.trim() || !formContent.trim()) {
       alert('Tytuł oraz treść są wymagane!');
       return;
@@ -321,21 +442,7 @@ export default function BlogSection({
 
     setIsLoading(true);
     try {
-      let finalImageUrl: string | undefined = formImage ? formImage : undefined;
-
-      // If a new raw image file was selected, upload it to Firebase Storage first!
-      if (selectedImageFile) {
-        setIsUploadingImage(true);
-        try {
-          finalImageUrl = await uploadBlogImage(selectedImageFile);
-        } catch (uploadErr) {
-          console.error('Firebase Storage upload failed, falling back to base64:', uploadErr);
-          // Fallback to base64 which is already in formImage
-          alert('Wgrywanie na Firebase Storage nie powiodło się (upewnij się, że usługa Storage jest włączona). Obraz został zapisany lokalnie w formacie Base64.');
-        } finally {
-          setIsUploadingImage(false);
-        }
-      }
+      const finalImageUrl: string | undefined = formImage || undefined;
 
       const normalizedContent = formContent
         .replace(/[\u200B-\u200D\uFEFF]/g, '')
@@ -369,16 +476,13 @@ export default function BlogSection({
         updatedPosts = [savedResult, ...updatedPosts];
       }
 
-      updatedPosts.sort((a, b) => {
-        if (a.isPinned && !b.isPinned) return -1;
-        if (!a.isPinned && b.isPinned) return 1;
-        return 0;
-      });
+      updatedPosts = sortBlogPosts(updatedPosts);
 
       savePostsToCache(updatedPosts);
       setIsAddingNew(false);
       setEditingPostId(null);
-      setSelectedImageFile(null);
+      setImageError(null);
+      setCompressedImageInfo(null);
     } catch (err) {
       console.error('Save failed:', err);
       alert('Nie udało się zapisać artykułu w bazie danych Firebase.');
@@ -605,38 +709,55 @@ export default function BlogSection({
                       <div className="flex gap-4 mb-4">
                         <button
                           type="button"
-                          onClick={() => setFormImage('')}
+                          onClick={() => {
+                            setFormImage('');
+                            setImageError(null);
+                            setCompressedImageInfo(null);
+                          }}
                           className={`flex-1 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${!formImage ? 'bg-brand-primary text-white shadow-soft-lift' : 'bg-brand-card text-brand-muted hover:text-brand-primary'}`}
                         >
                           Użyj tła pastelowego
                         </button>
                         <label
-                          className={`flex-1 text-center py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors border ${formImage ? 'bg-brand-primary text-white shadow-soft-lift border-brand-primary' : 'bg-brand-card text-brand-muted hover:text-brand-primary border-transparent'}`}
+                          className={`flex-1 text-center py-2 rounded-lg text-xs font-semibold transition-colors border ${isCompressingImage ? 'opacity-70 cursor-wait' : 'cursor-pointer'} ${formImage ? 'bg-brand-primary text-white shadow-soft-lift border-brand-primary' : 'bg-brand-card text-brand-muted hover:text-brand-primary border-transparent'}`}
                         >
                           <input 
                             type="file" 
                             accept="image/*" 
-                            onChange={handleImageFileChange} 
+                            onChange={handleImageFileChange}
+                            disabled={isCompressingImage}
                             className="hidden" 
                           />
-                          Wgraj plik z dysku
+                          {isCompressingImage ? 'Optymalizowanie...' : 'Wgraj plik z dysku'}
                         </label>
                       </div>
 
                       {formImage ? (
-                        <div className="relative rounded-xl overflow-hidden h-36 shadow-soft-lift bg-black/5">
-                          <img 
-                            src={formImage} 
-                            alt="Podgląd" 
-                            className="w-full h-full object-cover" 
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setFormImage('')}
-                            className="absolute top-2 right-2 p-1.5 bg-black/60 hover:bg-black/85 text-white rounded-full text-xs transition-colors cursor-pointer"
-                          >
-                            Usuń
-                          </button>
+                        <div className="space-y-2.5">
+                          <div className="relative rounded-xl overflow-hidden h-36 shadow-soft-lift bg-black/5">
+                            <img 
+                              src={formImage} 
+                              alt="Podgląd" 
+                              className="w-full h-full object-cover" 
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFormImage('');
+                                setImageError(null);
+                                setCompressedImageInfo(null);
+                              }}
+                              className="absolute top-2 right-2 p-1.5 bg-black/60 hover:bg-black/85 text-white rounded-full text-xs transition-colors cursor-pointer"
+                            >
+                              Usuń
+                            </button>
+                          </div>
+                          {compressedImageInfo && (
+                            <p className="text-[11px] font-semibold text-brand-secondary flex items-center gap-1.5">
+                              <Check size={13} className="shrink-0" />
+                              <span>{compressedImageInfo}</span>
+                            </p>
+                          )}
                         </div>
                       ) : (
                         <div>
@@ -655,6 +776,13 @@ export default function BlogSection({
                             ))}
                           </div>
                         </div>
+                      )}
+
+                      {imageError && (
+                        <p className="mt-3 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 flex items-start gap-2">
+                          <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                          <span>{imageError}</span>
+                        </p>
                       )}
                     </div>
                   </div>
@@ -734,13 +862,18 @@ export default function BlogSection({
                 </button>
                 <button
                   type="submit"
-                  disabled={isLoading}
-                  className={`bg-brand-primary hover:bg-brand-primary/95 text-white font-medium text-sm px-6 py-2.5 rounded-lg shadow-soft-lift transition-all cursor-pointer flex items-center gap-1.5 ${isLoading ? 'opacity-70 cursor-not-allowed' : ''}`}
+                  disabled={isLoading || isCompressingImage}
+                  className={`bg-brand-primary hover:bg-brand-primary/95 text-white font-medium text-sm px-6 py-2.5 rounded-lg shadow-soft-lift transition-all flex items-center gap-1.5 ${isLoading || isCompressingImage ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
                 >
-                  {isLoading ? (
+                  {isCompressingImage ? (
                     <>
                       <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                      <span>{isUploadingImage ? 'Wgrywanie zdjęcia...' : 'Zapisywanie...'}</span>
+                      <span>Optymalizowanie zdjęcia...</span>
+                    </>
+                  ) : isLoading ? (
+                    <>
+                      <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                      <span>Zapisywanie...</span>
                     </>
                   ) : (
                     <>
@@ -821,7 +954,7 @@ export default function BlogSection({
                       <Plus size={14} />
                     </button>
                     <button
-                      onClick={() => setIsAdminUnlocked(false)}
+                      onClick={handleAdminLogout}
                       className="text-brand-muted hover:text-brand-primary text-xs font-semibold underline underline-offset-2 ml-1 cursor-pointer"
                     >
                       Wyloguj
@@ -831,7 +964,7 @@ export default function BlogSection({
                   <button
                     onClick={() => {
                       setShowAdminLogin(!showAdminLogin);
-                      setPasswordError(false);
+                      setAuthError(null);
                       setPasswordInput('');
                     }}
                     className="flex items-center gap-1.5 text-xs font-semibold text-brand-muted hover:text-brand-primary transition-all cursor-pointer bg-brand-card/50 hover:bg-brand-card px-3.5 py-2 rounded-xl border border-black/5"
@@ -843,7 +976,49 @@ export default function BlogSection({
             </div>
 
             <AnimatePresence>
-              {showAdminLogin && !isAdminUnlocked && (
+              {adminUser && !isAdminEmailVerified && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="bg-amber-50 border border-amber-200 rounded-2xl p-5 max-w-md ml-auto shadow-soft-lift space-y-3"
+                >
+                  <p className="text-xs font-bold text-amber-900">
+                    Konto {adminUser.email} wymaga jednorazowego potwierdzenia adresu e-mail przed edycją artykułów.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSendVerification}
+                      className="bg-brand-primary hover:bg-brand-primary/95 text-white px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      Wyślij link weryfikacyjny
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRefreshVerificationStatus}
+                      className="bg-white border border-brand-muted/25 text-brand-primary hover:border-brand-primary px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      Sprawdź ponownie
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAdminLogout}
+                      className="text-brand-muted hover:text-brand-primary px-2 py-2 text-xs font-semibold underline cursor-pointer"
+                    >
+                      Wyloguj
+                    </button>
+                  </div>
+                  {verificationSent && (
+                    <p className="text-[11px] text-emerald-700 font-semibold">
+                      Wysłano wiadomość weryfikacyjną na {adminUser.email}. Kliknij link w poczcie i naciśnij „Sprawdź ponownie”.
+                    </p>
+                  )}
+                  {authError && <p className="text-[11px] text-red-600 font-bold">{authError}</p>}
+                </motion.div>
+              )}
+
+              {showAdminLogin && !adminUser && (
                 <motion.div
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
@@ -851,25 +1026,41 @@ export default function BlogSection({
                   className="bg-brand-card/90 border border-brand-accent/40 rounded-2xl p-5 max-w-sm ml-auto shadow-soft-lift"
                 >
                   <form onSubmit={handleAdminLogin} className="space-y-3">
-                    <span className="block text-xs font-bold text-brand-primary uppercase tracking-wider">Hasło dostępu do edycji</span>
-                    <div className="flex gap-2">
+                    <span className="block text-xs font-bold text-brand-primary uppercase tracking-wider">
+                      Logowanie do Panelu Terapeuty
+                    </span>
+                    <div className="space-y-2">
                       <input
-                        type="password"
-                        placeholder="Wpisz hasło dostępu"
-                        value={passwordInput}
-                        onChange={(e) => setPasswordInput(e.target.value)}
-                        className="flex-1 bg-brand-bg border border-brand-muted/20 focus:border-brand-secondary outline-none rounded-lg px-3 py-2 text-xs font-semibold"
-                        autoFocus
+                        type="email"
+                        autoComplete="username"
+                        placeholder="Adres e-mail administratora"
+                        value={emailInput}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                        className="w-full bg-brand-bg border border-brand-muted/20 focus:border-brand-secondary outline-none rounded-lg px-3 py-2 text-xs font-medium text-brand-charcoal"
+                        required
                       />
-                      <button
-                        type="submit"
-                        className="bg-brand-primary hover:bg-brand-primary/95 text-white px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
-                      >
-                        Odblokuj
-                      </button>
+                      <div className="flex gap-2">
+                        <input
+                          type="password"
+                          autoComplete="current-password"
+                          placeholder="Wpisz hasło dostępu"
+                          value={passwordInput}
+                          onChange={(e) => setPasswordInput(e.target.value)}
+                          className="flex-1 bg-brand-bg border border-brand-muted/20 focus:border-brand-secondary outline-none rounded-lg px-3 py-2 text-xs font-semibold text-brand-charcoal"
+                          autoFocus
+                          required
+                        />
+                        <button
+                          type="submit"
+                          disabled={isAuthenticating}
+                          className="bg-brand-primary hover:bg-brand-primary/95 disabled:opacity-60 text-white px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                          {isAuthenticating ? 'Logowanie...' : 'Odblokuj'}
+                        </button>
+                      </div>
                     </div>
-                    {passwordError && (
-                      <p className="text-[11px] text-red-600 font-bold">Niepoprawne hasło. Spróbuj ponownie.</p>
+                    {authError && (
+                      <p className="text-[11px] text-red-600 font-bold">{authError}</p>
                     )}
                   </form>
                 </motion.div>

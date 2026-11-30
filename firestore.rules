@@ -1,9 +1,93 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /blog_posts/{id} {
-      allow read: if true;
-      allow write: if true;
+    // Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          "psycholog.jankiewicz@gmail.com",
+          "marcin.jankiewicz@gmail.com"
+        ];
+    }
+
+    function isValidBlogPost(data) {
+      return data.keys().hasAll([
+          'slug',
+          'title',
+          'category',
+          'excerpt',
+          'content',
+          'date',
+          'readTime',
+          'isPinned'
+        ])
+        && data.keys().hasOnly([
+          'slug',
+          'title',
+          'category',
+          'excerpt',
+          'content',
+          'image',
+          'imagePlaceholderStyle',
+          'date',
+          'updatedAt',
+          'readTime',
+          'isPinned'
+        ])
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 200 && data.slug.matches('^[a-z0-9-]+$')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.excerpt is string && data.excerpt.size() <= 600
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 100000
+        && (!('image' in data) || data.image == null || (data.image is string && data.image.size() <= 900000))
+        && (!('imagePlaceholderStyle' in data) || data.imagePlaceholderStyle == null || (data.imagePlaceholderStyle is string && data.imagePlaceholderStyle.size() <= 200))
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 60
+        && (!('updatedAt' in data) || data.updatedAt == null || (data.updatedAt is string && data.updatedAt.size() <= 40))
+        && data.readTime is string && data.readTime.size() >= 1 && data.readTime.size() <= 60
+        && data.isPinned is bool;
+    }
+
+    match /blog_posts/{postId} {
+      // Publiczne artykuły blogowe (odczyt dostępny dla czytelników, Googlebota i skryptów budowania)
+      allow get: if isValidId(postId);
+      allow list: if true;
+
+      // Zapis wyłącznie dla zweryfikowanych kont administratora z pełną walidacją schematu
+      allow create: if isAdmin()
+        && isValidId(postId)
+        && isValidBlogPost(incoming());
+
+      allow update: if isAdmin()
+        && isValidId(postId)
+        && isValidBlogPost(incoming())
+        && incoming().diff(resource.data).affectedKeys().hasOnly([
+          'slug',
+          'title',
+          'category',
+          'excerpt',
+          'content',
+          'image',
+          'imagePlaceholderStyle',
+          'date',
+          'updatedAt',
+          'readTime',
+          'isPinned'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(postId);
     }
   }
 }

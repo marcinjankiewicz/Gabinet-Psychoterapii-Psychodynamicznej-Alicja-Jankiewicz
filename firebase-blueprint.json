@@ -5,24 +5,75 @@
       "description": "Represents a single blog article written by the therapist.",
       "type": "object",
       "properties": {
-        "slug": { "type": "string", "description": "URL-friendly slug generated from the title" },
-        "title": { "type": "string", "description": "The title of the blog post" },
-        "category": { "type": "string", "description": "Category folder" },
-        "excerpt": { "type": "string", "description": "Brief summary text" },
-        "content": { "type": "string", "description": "Markdown/plain text body content" },
-        "image": { "type": "string", "description": "Base64 string or URL of the banner image" },
-        "imagePlaceholderStyle": { "type": "string", "description": "Preset gradient class name if no image uploaded" },
-        "date": { "type": "string", "description": "Formatted polish date string" },
-        "readTime": { "type": "string", "description": "Calculated reading duration sentence" },
-        "isPinned": { "type": "boolean", "description": "Whether the post is highlighted on top" }
+        "slug": {
+          "type": "string",
+          "description": "URL-friendly slug generated from the title",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title of the blog post",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "category": {
+          "type": "string",
+          "description": "Category folder",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "excerpt": {
+          "type": "string",
+          "description": "Brief summary text",
+          "maxLength": 600
+        },
+        "content": {
+          "type": "string",
+          "description": "Markdown/plain text body content",
+          "minLength": 1,
+          "maxLength": 100000
+        },
+        "image": {
+          "type": "string",
+          "description": "Public HTTPS URL or fallback Base64 string of the banner image",
+          "maxLength": 900000
+        },
+        "imagePlaceholderStyle": {
+          "type": "string",
+          "description": "Preset gradient class name if no image uploaded",
+          "maxLength": 200
+        },
+        "date": {
+          "type": "string",
+          "description": "Formatted polish date string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Optional ISO date string (YYYY-MM-DD)",
+          "maxLength": 40
+        },
+        "readTime": {
+          "type": "string",
+          "description": "Calculated reading duration sentence",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "isPinned": {
+          "type": "boolean",
+          "description": "Whether the post is highlighted on top"
+        }
       },
-      "required": ["slug", "title", "category", "content", "date", "readTime"]
+      "required": ["slug", "title", "category", "excerpt", "content", "date", "readTime", "isPinned"]
     }
   },
   "firestore": {
     "/blog_posts/{postId}": {
       "schema": "BlogPost",
-      "description": "Collection of therapist published articles."
+      "description": "Collection of therapist published articles (public read, admin-only write)."
     }
   }
 }

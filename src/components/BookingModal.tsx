@@ -28,22 +28,6 @@ export default function BookingModal({ isOpen, onClose, preSelectedServiceId = n
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [isIframeLoading, setIsIframeLoading] = useState<boolean>(true);
 
-  // Bezpieczne osadzenie certyfikowanego widgetu Medfile
-  useEffect(() => {
-    if (isOpen) {
-      const script = document.createElement('script');
-      script.src = "https://widget.medfile.pl/widget.js";
-      script.async = true;
-      document.body.appendChild(script);
-
-      return () => {
-        if (document.body.contains(script)) {
-          document.body.removeChild(script);
-        }
-      };
-    }
-  }, [isOpen]);
-
   // Ustalenie kontekstu wybranej usługi
   useEffect(() => {
     if (isOpen) {
@@ -168,14 +152,6 @@ export default function BookingModal({ isOpen, onClose, preSelectedServiceId = n
 
             {/* Główny obszar terminarza Medfile */}
             <div className="relative w-full flex-1 min-h-0 bg-white overflow-hidden">
-              {/* Kontener widgetu Medfile */}
-              <div
-                id="medfile-widget-container"
-                data-hash={MEDFILE_USER_HASH}
-                data-facility={MEDFILE_FACILITY_ID}
-                className="sr-only"
-              />
-              
               {/* Wskaźnik ładowania ramki */}
               {isIframeLoading && (
                 <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-white/95 backdrop-blur-xs p-6 text-center">

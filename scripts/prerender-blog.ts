@@ -16,7 +16,9 @@ interface PrerenderPost {
   excerpt: string;
   content: string;
   image?: string;
+  imagePlaceholderStyle?: string;
   date: string;
+  updatedAt?: string;
   isoDate: string;
   readTime: string;
   isPinned: boolean;
@@ -80,22 +82,37 @@ function escapeHtml(value: string): string {
 }
 
 function safeJsonLd(data: unknown): string {
-  return JSON.stringify(data, null, 2).replace(/</g, '\\u003c');
+  return JSON.stringify(data, null, 2)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function safeInlineJson(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function stripInvisiblePrefix(line: string): string {
+  return line.replace(/^[\u200B\u200C\u200D\uFEFF]+/, '');
 }
 
 function renderInlineMarkdownToHtml(text: string): string {
   let escaped = escapeHtml(text);
-  escaped = escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-  escaped = escaped.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  escaped = escaped.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  escaped = escaped.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
   return escaped;
 }
 
 /**
  * Konwertuje treść artykułu (Markdown / zwykły tekst) na czysty, semantyczny HTML
- * dla sekcji <noscript>, aby roboty wyszukiwarek i AI mogły odczytać cały artykuł bez JS.
+ * dla sekcji <noscript>, zsynchronizowany z logiką BlogContentRenderer.tsx:
+ * usuwa niewidoczne znaki [\u200B\u200C\u200D\uFEFF] i obsługuje opcjonalną spację po ##, ###, -, *, • oraz 1. / 1).
  */
 function renderContentToNoscriptHtml(content: string): string {
-  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  const lines = (content || '').replace(/\r\n/g, '\n').split('\n').map(stripInvisiblePrefix);
   const htmlBlocks: string[] = [];
   let inUl = false;
   let inOl = false;
@@ -118,28 +135,28 @@ function renderContentToNoscriptHtml(content: string): string {
       continue;
     }
 
-    const h3Match = trimmed.match(/^###\s+(.+)$/);
+    const h3Match = trimmed.match(/^###\s*(\S.*)$/);
     if (h3Match) {
       closeLists();
       htmlBlocks.push(`<h3>${renderInlineMarkdownToHtml(h3Match[1])}</h3>`);
       continue;
     }
 
-    const h2Match = trimmed.match(/^##\s+(.+)$/);
+    const h2Match = trimmed.match(/^##\s*(\S.*)$/);
     if (h2Match) {
       closeLists();
       htmlBlocks.push(`<h2>${renderInlineMarkdownToHtml(h2Match[1])}</h2>`);
       continue;
     }
 
-    const quoteMatch = trimmed.match(/^>\s+(.+)$/);
+    const quoteMatch = trimmed.match(/^>\s*(.+)$/);
     if (quoteMatch) {
       closeLists();
       htmlBlocks.push(`<blockquote><p>${renderInlineMarkdownToHtml(quoteMatch[1])}</p></blockquote>`);
       continue;
     }
 
-    const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+    const ulMatch = trimmed.match(/^(?:[*•]\s*|-\s+|-(?=[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż"„]))(.+)$/);
     if (ulMatch) {
       if (inOl) {
         htmlBlocks.push('</ol>');
@@ -153,7 +170,7 @@ function renderContentToNoscriptHtml(content: string): string {
       continue;
     }
 
-    const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+    const olMatch = trimmed.match(/^(\d{1,2})([.)]|\s+)(?=[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż"„])\s*(.+)$/);
     if (olMatch) {
       if (inUl) {
         htmlBlocks.push('</ul>');
@@ -163,7 +180,7 @@ function renderContentToNoscriptHtml(content: string): string {
         htmlBlocks.push('<ol>');
         inOl = true;
       }
-      htmlBlocks.push(`<li>${renderInlineMarkdownToHtml(olMatch[1])}</li>`);
+      htmlBlocks.push(`<li>${renderInlineMarkdownToHtml(olMatch[3])}</li>`);
       continue;
     }
 
@@ -193,13 +210,45 @@ function buildDescription(post: PrerenderPost): string {
     post.excerpt && post.excerpt.trim().length > 20
       ? post.excerpt.trim()
       : post.content
-          .replace(/^#{1,6}\s+/gm, '')
+          .replace(/^#{1,6}\s*/gm, '')
           .replace(/[*_`>]/g, '')
           .replace(/\s+/g, ' ')
           .trim();
 
   if (base.length <= 160) return base;
   return base.slice(0, 157).trimEnd() + '...';
+}
+
+function toClientBlogPost(post: PrerenderPost) {
+  return {
+    id: post.id,
+    slug: post.slug,
+    title: post.title,
+    category: post.category,
+    excerpt: post.excerpt,
+    content: post.content,
+    image: post.image,
+    imagePlaceholderStyle: post.imagePlaceholderStyle,
+    date: post.date,
+    updatedAt: post.updatedAt,
+    readTime: post.readTime,
+    isPinned: post.isPinned,
+  };
+}
+
+function toClientBlogPostSummary(post: PrerenderPost) {
+  return {
+    id: post.id,
+    slug: post.slug,
+    title: post.title,
+    category: post.category,
+    excerpt: post.excerpt,
+    image: post.image,
+    imagePlaceholderStyle: post.imagePlaceholderStyle,
+    date: post.date,
+    readTime: post.readTime,
+    isPinned: post.isPinned,
+  };
 }
 
 function buildBlogPostHtml(
@@ -269,6 +318,11 @@ function buildBlogPostHtml(
     ],
   };
 
+  const preloadedPayload = {
+    post: toClientBlogPost(post),
+    relatedPosts: relatedPosts.map(toClientBlogPost),
+  };
+
   const articleBodyHtml = renderContentToNoscriptHtml(post.content);
 
   const relatedLinksHtml =
@@ -303,6 +357,14 @@ function buildBlogPostHtml(
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
+    <!-- Wczesne ładowanie Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&display=swap"
+      rel="stylesheet"
+    />
+
     <!-- Pozycjonowanie i Meta Tagi (SEO & GEO) - Statycznie wygenerowany artykuł blogowy -->
     <meta name="google-site-verification" content="RHiysqe8pp-R_z3JtQeqAs_MFUwQ8JeoL9WQF2oBwow" />
     <title>${escapeHtml(pageTitle)}</title>
@@ -335,6 +397,11 @@ function buildBlogPostHtml(
     <!-- Dane strukturyzowane Schema.org: BlogPosting + BreadcrumbList -->
     <script type="application/ld+json">
 ${safeJsonLd(jsonLd)}
+    </script>
+
+    <!-- Synchroniczna hydracja danych artykułu dla Reacta i Googlebota -->
+    <script>
+      window.__PRERENDERED_BLOG_POST__ = ${safeInlineJson(preloadedPayload)};
     </script>
     ${viteAssetTags}
   </head>
@@ -432,7 +499,11 @@ async function prerenderBlogPages() {
       excerpt: String(data.excerpt || ''),
       content: String(data.content || ''),
       image: data.image ? String(data.image) : undefined,
+      imagePlaceholderStyle: data.imagePlaceholderStyle
+        ? String(data.imagePlaceholderStyle)
+        : undefined,
       date: String(data.date || ''),
+      updatedAt: data.updatedAt ? String(data.updatedAt) : undefined,
       isoDate: parsePolishDateToISO(data.updatedAt || data.date),
       readTime: String(data.readTime || ''),
       isPinned: !!data.isPinned,
@@ -443,7 +514,9 @@ async function prerenderBlogPages() {
   posts.sort((a, b) => {
     if (a.isPinned && !b.isPinned) return -1;
     if (!a.isPinned && b.isPinned) return 1;
-    return b.isoDate.localeCompare(a.isoDate);
+    const dateDiff = b.isoDate.localeCompare(a.isoDate);
+    if (dateDiff !== 0) return dateDiff;
+    return a.title.localeCompare(b.title, 'pl');
   });
 
   // 1. Generowanie statycznego pliku dist/blog/<slug>/index.html dla każdego artykułu
@@ -459,10 +532,29 @@ async function prerenderBlogPages() {
     fs.writeFileSync(path.join(postDir, 'index.html'), html, 'utf-8');
   }
 
-  // 2. Wstrzyknięcie pełnej listy linków do artykułów w <noscript> zbudowanego dist/blog/index.html
+  // 2. Aktualizacja dist/blog/index.html: wstrzyknięcie window.__PRERENDERED_BLOG_LIST__ oraz linków w <noscript>
   const distBlogIndexPath = path.join(distDir, 'blog', 'index.html');
   if (fs.existsSync(distBlogIndexPath) && posts.length > 0) {
-    const blogIndexHtml = fs.readFileSync(distBlogIndexPath, 'utf-8');
+    let updatedBlogIndex = fs.readFileSync(distBlogIndexPath, 'utf-8');
+
+    // Wstrzyknięcie lekkiej listy metadanych przed skryptami Vite w <head>
+    const postsSummary = posts.map(toClientBlogPostSummary);
+    const preloadScriptTag = `    <!-- Synchroniczna hydracja listy artykułów bloga -->
+    <script>
+      window.__PRERENDERED_BLOG_LIST__ = ${safeInlineJson(postsSummary)};
+    </script>`;
+
+    const firstModuleScriptMatch = updatedBlogIndex.match(/<script\s+type="module"/i);
+    if (firstModuleScriptMatch && firstModuleScriptMatch.index !== undefined) {
+      updatedBlogIndex =
+        updatedBlogIndex.slice(0, firstModuleScriptMatch.index) +
+        preloadScriptTag +
+        '\n    ' +
+        updatedBlogIndex.slice(firstModuleScriptMatch.index);
+    } else if (updatedBlogIndex.includes('</head>')) {
+      updatedBlogIndex = updatedBlogIndex.replace('</head>', `${preloadScriptTag}\n  </head>`);
+    }
+
     const articleListHtml = `<section aria-label="Lista artykułów blogowych">
           <h2>Opublikowane artykuły (${posts.length})</h2>
           <ul>
@@ -475,16 +567,19 @@ async function prerenderBlogPages() {
           </ul>
         </section>`;
 
-    if (blogIndexHtml.includes('<!-- BLOG_NOSCRIPT_ARTICLES -->')) {
-      const updatedBlogIndex = blogIndexHtml.replace(
+    if (updatedBlogIndex.includes('<!-- BLOG_NOSCRIPT_ARTICLES -->')) {
+      updatedBlogIndex = updatedBlogIndex.replace(
         '<!-- BLOG_NOSCRIPT_ARTICLES -->',
         articleListHtml
       );
-      fs.writeFileSync(distBlogIndexPath, updatedBlogIndex, 'utf-8');
     }
+
+    fs.writeFileSync(distBlogIndexPath, updatedBlogIndex, 'utf-8');
   }
 
-  console.log(`Wygenerowano ${posts.length} statycznych stron artykułów blogowych w dist/blog/<slug>/index.html.`);
+  console.log(
+    `Wygenerowano ${posts.length} statycznych stron artykułów blogowych (z hydracją JSON) oraz zaktualizowano dist/blog/index.html.`
+  );
   process.exit(0);
 }
 

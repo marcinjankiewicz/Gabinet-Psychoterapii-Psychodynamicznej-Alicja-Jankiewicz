@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { fetchBlogPosts } from '../lib/firebase';
 import { slugify } from '../lib/slugify';
@@ -7,11 +7,35 @@ import { Calendar, Clock, ArrowLeft, ArrowRight, User, BookOpen, MapPin } from '
 import BlogContentRenderer from './BlogContentRenderer';
 import { CANONICAL_BASE_URL, parsePolishDateToIso, usePageSeo } from '../hooks/usePageSeo';
 
+function matchesSlug(post: BlogPost, targetSlug?: string): boolean {
+  if (!targetSlug) return false;
+  return post.slug === targetSlug || slugify(post.title) === targetSlug || post.id === targetSlug;
+}
+
+function getPreloadedMatch(targetSlug?: string): { post: BlogPost; allPosts: BlogPost[] } | null {
+  if (typeof window === 'undefined' || !targetSlug) return null;
+  const preloaded = window.__PRERENDERED_BLOG_POST__;
+  if (!preloaded?.post) return null;
+  if (matchesSlug(preloaded.post, targetSlug)) {
+    const related = Array.isArray(preloaded.relatedPosts) ? preloaded.relatedPosts : [];
+    return {
+      post: preloaded.post,
+      allPosts: [preloaded.post, ...related],
+    };
+  }
+  return null;
+}
+
 export default function BlogPostDetail({ onOpenBooking }: { onOpenBooking: () => void }) {
   const { slug } = useParams<{ slug: string }>();
-  const [post, setPost] = useState<BlogPost | null>(null);
-  const [allPosts, setAllPosts] = useState<BlogPost[]>([]);
-  const [loading, setLoading] = useState(true);
+
+  const initialPreloaded = getPreloadedMatch(slug);
+  const [post, setPost] = useState<BlogPost | null>(() => initialPreloaded?.post ?? null);
+  const [allPosts, setAllPosts] = useState<BlogPost[]>(() => initialPreloaded?.allPosts ?? []);
+  const [loading, setLoading] = useState<boolean>(() => !initialPreloaded);
+
+  const allPostsRef = useRef<BlogPost[]>(allPosts);
+  allPostsRef.current = allPosts;
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -19,27 +43,47 @@ export default function BlogPostDetail({ onOpenBooking }: { onOpenBooking: () =>
 
   useEffect(() => {
     let active = true;
-    async function loadPost() {
+
+    // 1. Sprawdź natychmiast dane wstrzyknięte w HTML lub zapisane w pamięci SPA
+    const preloadedMatch = getPreloadedMatch(slug);
+    const inMemoryMatch =
+      !preloadedMatch && slug
+        ? allPostsRef.current.find((p) => matchesSlug(p, slug) && !!p.content)
+        : null;
+
+    if (preloadedMatch) {
+      setPost(preloadedMatch.post);
+      if (allPostsRef.current.length <= preloadedMatch.allPosts.length) {
+        setAllPosts(preloadedMatch.allPosts);
+      }
+      setLoading(false);
+    } else if (inMemoryMatch) {
+      setPost(inMemoryMatch);
+      setLoading(false);
+    } else {
+      setPost(null);
       setLoading(true);
+    }
+
+    async function loadPost() {
       try {
         const posts = await fetchBlogPosts();
         if (!active) return;
         setAllPosts(posts);
-        const found = posts.find(
-          (p) => p.slug === slug || slugify(p.title) === slug || p.id === slug
-        );
+        const found = posts.find((p) => matchesSlug(p, slug));
         setPost(found || null);
       } catch (err) {
         console.error('Failed to fetch blog post from Firestore, checking cache:', err);
         if (!active) return;
+        // Jeśli mamy już wyprerenderowany lub buforowany wpis, zachowaj go
+        if (preloadedMatch || inMemoryMatch) return;
+
         const saved = localStorage.getItem('alicja_jankiewicz_blog_posts_v2');
         if (saved) {
           try {
             const parsed: BlogPost[] = JSON.parse(saved);
             setAllPosts(parsed);
-            const found = parsed.find(
-              (p) => p.slug === slug || slugify(p.title) === slug || p.id === slug
-            );
+            const found = parsed.find((p) => matchesSlug(p, slug));
             setPost(found || null);
           } catch {
             setAllPosts([]);
@@ -53,6 +97,7 @@ export default function BlogPostDetail({ onOpenBooking }: { onOpenBooking: () =>
         if (active) setLoading(false);
       }
     }
+
     loadPost();
     return () => {
       active = false;
@@ -63,7 +108,7 @@ export default function BlogPostDetail({ onOpenBooking }: { onOpenBooking: () =>
   const canonicalPath = resolvedSlug ? `/blog/${resolvedSlug}` : '/blog';
   const seoTitle = post
     ? `${post.title} | Blog Psychologiczny – Alicja Jankiewicz Gdańsk`
-    : 'Artykuł | Blog Psychologiczny – Alicja Jankiewicz Gdańsk';
+    : 'Artykuł nie został odnaleziony | Blog Psychologiczny – Alicja Jankiewicz Gdańsk';
   const seoDescription = post
     ? post.excerpt ||
       post.content.replace(/[#*]/g, '').substring(0, 155).trim() + '...'
@@ -110,6 +155,8 @@ export default function BlogPostDetail({ onOpenBooking }: { onOpenBooking: () =>
     canonicalPath,
     ogType: post ? 'article' : 'website',
     ogImage: seoImage,
+    robots: !loading && !post ? 'noindex, follow' : 'index, follow',
+    skip: loading && !post,
     jsonLd: blogPostingSchema,
     jsonLdId: 'blog-posting-schema-jsonld',
   });
@@ -122,7 +169,7 @@ export default function BlogPostDetail({ onOpenBooking }: { onOpenBooking: () =>
     return [...sameCategory, ...differentCategory].slice(0, 3);
   }, [post, allPosts]);
 
-  if (loading) {
+  if (loading && !post) {
     return <div className="py-24 text-center text-brand-muted">Ładowanie artykułu...</div>;
   }
 

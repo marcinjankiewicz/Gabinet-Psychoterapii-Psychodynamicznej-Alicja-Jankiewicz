@@ -22,6 +22,7 @@ import BlogSection from './components/BlogSection';
 import BlogPostDetail from './components/BlogPostDetail'; // Dedykowany widok wpisu
 import ServiceLandingPage, { ServiceRouteSlug } from './components/ServiceLandingPage';
 import ScrollToTopButton from './components/ScrollToTopButton';
+import NotFoundPage from './components/NotFoundPage';
 
 export type AppView =
   | 'home'
@@ -31,89 +32,115 @@ export type AppView =
 
 export default function App() {
   const [isBookingOpen, setIsBookingOpen] = useState(false);
+  const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+
+  const handleOpenBooking = (serviceId?: string | null) => {
+    setSelectedServiceId(serviceId ?? null);
+    setIsBookingOpen(true);
+  };
+
+  const handleCloseBooking = () => {
+    setIsBookingOpen(false);
+    setSelectedServiceId(null);
+  };
 
   return (
     <BrowserRouter>
       <div className="min-h-screen bg-brand-bg text-brand-charcoal selection:bg-brand-accent/40 selection:text-brand-primary">
-        <Header onOpenBooking={() => setIsBookingOpen(true)} />
+        <Header onOpenBooking={() => handleOpenBooking()} />
 
         <main>
           <Routes>
             {/* Strona Główna */}
-            <Route path="/" element={
-              <>
-                <Hero onOpenBooking={() => setIsBookingOpen(true)} />
-                <AboutMe />
-                <ProblemAreas onOpenBooking={() => setIsBookingOpen(true)} />
-                <OfferedServices onSelectService={() => setIsBookingOpen(true)} />
-                <FirstVisitSteps onOpenBooking={() => setIsBookingOpen(true)} />
-                <TestimonialQuote />
-                <FAQ />
-                <ContactSection onOpenBooking={() => setIsBookingOpen(true)} />
-              </>
-            } />
+            <Route
+              path="/"
+              element={
+                <>
+                  <Hero onOpenBooking={() => handleOpenBooking()} />
+                  <AboutMe />
+                  <ProblemAreas onOpenBooking={() => handleOpenBooking()} />
+                  <OfferedServices onSelectService={(serviceId) => handleOpenBooking(serviceId)} />
+                  <FirstVisitSteps onOpenBooking={() => handleOpenBooking()} />
+                  <TestimonialQuote />
+                  <FAQ />
+                  <ContactSection onOpenBooking={(serviceId) => handleOpenBooking(serviceId)} />
+                </>
+              }
+            />
 
             {/* Dedykowane strony usług SEO */}
-            <Route path="/psychoterapia-indywidualna-gdansk" element={
-              <>
-                <ServiceLandingPage
-                  slug="psychoterapia-indywidualna-gdansk"
-                  onOpenBooking={() => setIsBookingOpen(true)}
-                />
-                <ContactSection onOpenBooking={() => setIsBookingOpen(true)} />
-              </>
-            } />
-            <Route path="/psycholog-dzieciecy-gdansk" element={
-              <>
-                <ServiceLandingPage
-                  slug="psycholog-dzieciecy-gdansk"
-                  onOpenBooking={() => setIsBookingOpen(true)}
-                />
-                <ContactSection onOpenBooking={() => setIsBookingOpen(true)} />
-              </>
-            } />
-            <Route path="/pomoc-w-kryzysie-gdansk" element={
-              <>
-                <ServiceLandingPage
-                  slug="pomoc-w-kryzysie-gdansk"
-                  onOpenBooking={() => setIsBookingOpen(true)}
-                />
-                <ContactSection onOpenBooking={() => setIsBookingOpen(true)} />
-              </>
-            } />
+            <Route
+              path="/psychoterapia-indywidualna-gdansk"
+              element={
+                <>
+                  <ServiceLandingPage
+                    slug="psychoterapia-indywidualna-gdansk"
+                    onOpenBooking={(serviceId) => handleOpenBooking(serviceId)}
+                  />
+                  <ContactSection onOpenBooking={(serviceId) => handleOpenBooking(serviceId)} />
+                </>
+              }
+            />
+            <Route
+              path="/psycholog-dzieciecy-gdansk"
+              element={
+                <>
+                  <ServiceLandingPage
+                    slug="psycholog-dzieciecy-gdansk"
+                    onOpenBooking={(serviceId) => handleOpenBooking(serviceId)}
+                  />
+                  <ContactSection onOpenBooking={(serviceId) => handleOpenBooking(serviceId)} />
+                </>
+              }
+            />
+            <Route
+              path="/pomoc-w-kryzysie-gdansk"
+              element={
+                <>
+                  <ServiceLandingPage
+                    slug="pomoc-w-kryzysie-gdansk"
+                    onOpenBooking={(serviceId) => handleOpenBooking(serviceId)}
+                  />
+                  <ContactSection onOpenBooking={(serviceId) => handleOpenBooking(serviceId)} />
+                </>
+              }
+            />
 
             {/* Standardy Ochrony Małoletnich */}
             <Route path="/standardy" element={<ChildProtectionStandards />} />
+            <Route path="/ochrona-dzieci" element={<Navigate to="/standardy" replace />} />
 
             {/* Blog - Lista artykułów */}
-            <Route path="/blog" element={
-              <BlogSection onOpenBooking={() => setIsBookingOpen(true)} />
-            } />
+            <Route
+              path="/blog"
+              element={<BlogSection onOpenBooking={() => handleOpenBooking()} />}
+            />
 
             {/* Blog - Pojedynczy artykuł (SEO-friendly URL) */}
-            <Route path="/blog/:slug" element={
-              <BlogPostDetail onOpenBooking={() => setIsBookingOpen(true)} />
-            } />
+            <Route
+              path="/blog/:slug"
+              element={<BlogPostDetail onOpenBooking={() => handleOpenBooking()} />}
+            />
 
-            {/* Przekierowanie nieznanych ścieżek na stronę główną */}
-            <Route path="*" element={<Navigate to="/" replace />} />
+            {/* Dedykowany widok 404 z dyrektywą noindex, follow */}
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </main>
 
         <Footer onOpenPrivacy={() => setIsPrivacyOpen(true)} />
         <ScrollToTopButton />
 
-        <BookingModal 
-          isOpen={isBookingOpen} 
-          onClose={() => setIsBookingOpen(false)} 
+        <BookingModal
+          isOpen={isBookingOpen}
+          onClose={handleCloseBooking}
+          preSelectedServiceId={selectedServiceId}
         />
-        <PrivacyPolicyModal 
-          isOpen={isPrivacyOpen} 
-          onClose={() => setIsPrivacyOpen(false)} 
+        <PrivacyPolicyModal
+          isOpen={isPrivacyOpen}
+          onClose={() => setIsPrivacyOpen(false)}
         />
       </div>
     </BrowserRouter>
   );
 }
-

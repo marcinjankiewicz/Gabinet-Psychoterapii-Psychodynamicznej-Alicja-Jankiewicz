@@ -53,17 +53,10 @@ export default function ContactSection({ onOpenBooking }: ContactSectionProps) {
   };
 
   return (
-    // OPTYMALIZACJA SEO: Dodanie głównego kontenera Schema.org dla biznesu lokalnego
     <section 
       id="kontakt" 
       className="py-10 md:py-12 lg:py-14 max-w-[1140px] mx-auto px-6"
-      itemScope 
-      itemType="https://schema.org/MedicalBusiness"
     >
-      {/* Ukryte znaczniki Schema dla bota Google */}
-      <meta itemProp="name" content="Gabinet Psychoterapii Psychodynamicznej Gdańsk – Alicja Jankiewicz" />
-      <meta itemProp="image" content="https://gabinetpsychologagdansk.pl/alicjajankiewicz1.webp" />
-      
       <div className="bg-brand-primary text-white rounded-3xl overflow-hidden shadow-2xl border border-brand-primary/20">
         <div className="grid grid-cols-1 lg:grid-cols-12">
           
@@ -92,7 +85,7 @@ export default function ContactSection({ onOpenBooking }: ContactSectionProps) {
                 </div>
                 <div className="flex flex-col">
                   <span className="text-[10px] uppercase font-bold tracking-widest text-brand-accent/70">Zadzwoń lub napisz SMS</span>
-                  <span itemProp="telephone" className="text-sm sm:text-base font-semibold border-b border-transparent group-hover:border-white/50 transition-all">
+                  <span className="text-sm sm:text-base font-semibold border-b border-transparent group-hover:border-white/50 transition-all">
                     +48 514 309 526
                   </span>
                 </div>
@@ -111,7 +104,7 @@ export default function ContactSection({ onOpenBooking }: ContactSectionProps) {
                   </div>
                   <div className="flex flex-col">
                     <span className="text-[10px] uppercase font-bold tracking-widest text-brand-accent/70">Adres e-mail (kliknij, aby skopiować)</span>
-                    <span itemProp="email" className="text-sm sm:text-base font-semibold border-b border-transparent group-hover:border-white/50 transition-all">
+                    <span className="text-sm sm:text-base font-semibold border-b border-transparent group-hover:border-white/50 transition-all">
                       psycholog.jankiewicz@gmail.com
                     </span>
                   </div>
@@ -142,9 +135,6 @@ export default function ContactSection({ onOpenBooking }: ContactSectionProps) {
                 target="_blank" 
                 rel="noreferrer"
                 className="flex items-center gap-4 group cursor-pointer w-fit"
-                itemProp="address" 
-                itemScope 
-                itemType="https://schema.org/PostalAddress"
               >
                 <div className="p-3 bg-white/10 rounded-xl group-hover:bg-brand-secondary/30 transition-all text-brand-accent">
                   <MapPin size={18} />
@@ -152,7 +142,7 @@ export default function ContactSection({ onOpenBooking }: ContactSectionProps) {
                 <div className="flex flex-col">
                   <span className="text-[10px] uppercase font-bold tracking-widest text-brand-accent/70">Gabinet (Gdańsk Jasień)</span>
                   <span className="text-sm sm:text-base font-semibold border-b border-transparent group-hover:border-white/50 transition-all">
-                    <span itemProp="streetAddress">ul. Kartuska 356a</span>, <span itemProp="postalCode">80-125</span> <span itemProp="addressLocality">Gdańsk</span>
+                    ul. Kartuska 356a, 80-125 Gdańsk
                   </span>
                 </div>
               </a>

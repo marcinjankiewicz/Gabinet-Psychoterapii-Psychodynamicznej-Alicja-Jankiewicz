@@ -1,4 +1,4 @@
-name: Update and Upload Sitemap to Seohost
+name: Build and Deploy Site & Prerendered Blog to Seohost
 
 on:
   workflow_dispatch:
@@ -23,15 +23,10 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Generate fresh sitemap from Firebase
-        run: npm run generate:sitemap
+      - name: Build application (sitemap + Vite build + blog prerender)
+        run: npm run build
 
-      - name: Prepare isolated directory for FTP upload
-        run: |
-          mkdir -p sitemap-dist
-          cp public/sitemap.xml sitemap-dist/sitemap.xml
-
-      - name: Sync sitemap.xml to Seohost FTP
+      - name: Sync built dist/ (including sitemap.xml and prerendered blog/) to Seohost FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -39,9 +34,9 @@ jobs:
           password: ${{ secrets.SEO_HOST_AJ }}
           protocol: ftp
           port: 21
-          local-dir: ./sitemap-dist/
+          local-dir: ./dist/
           server-dir: ./domains/gabinetpsychologagdansk.pl/public_html/
-          state-name: .ftp-deploy-sync-state-sitemap.json
+          state-name: .ftp-deploy-sync-state-dist.json
           dangerous-clean-slate: false
 
       - name: Commit updated sitemap.xml to repository

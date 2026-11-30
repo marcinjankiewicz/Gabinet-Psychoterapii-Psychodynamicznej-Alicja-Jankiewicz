@@ -244,14 +244,12 @@ export default function OfferedServices({ onSelectService, onNavigateToService }
             {/* Image section */}
             <div className="lg:col-span-5 h-[230px] sm:h-[300px] w-full rounded-2xl overflow-hidden shadow-sm relative bg-brand-bg mt-4 lg:mt-0">
                <img
-                src="/Gabinet_Psychoterapia Indywidualna.webp"
+                src="/gabinet-psychoterapia-indywidualna.webp"
+                loading="lazy"
+                decoding="async"
                 onError={(e) => {
                   const target = e.currentTarget;
-                  if (target.src.indexOf('gabinet_indywidualna.webp') !== -1) {
-                    target.src = '/gabinet-indywidualna.webp';
-                  } else if (target.src.indexOf('gabinet-indywidualna.webp') !== -1) {
-                    target.src = '/Gabinet_Psychoterapia Indywidualna.webp';
-                  } else if (target.src.indexOf('unsplash.com') === -1) {
+                  if (target.src.indexOf('unsplash.com') === -1) {
                     target.src = 'https://images.unsplash.com/photo-1527689368864-3a821dbccc34?auto=format&fit=crop&q=80&w=800';
                   }
                 }}
@@ -279,6 +277,8 @@ export default function OfferedServices({ onSelectService, onNavigateToService }
             <div className="lg:col-span-5 h-[230px] sm:h-[300px] w-full rounded-2xl overflow-hidden shadow-sm relative bg-brand-bg order-2 lg:order-1 mt-4 lg:mt-0">
               <img
                 src="/PsychGrupowa.webp"
+                loading="lazy"
+                decoding="async"
                 onError={(e) => {
                   const target = e.currentTarget;
                   if (target.src.indexOf('PsychGrupowa.webp') !== -1) {

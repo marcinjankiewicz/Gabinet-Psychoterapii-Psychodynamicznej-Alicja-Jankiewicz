@@ -40,6 +40,8 @@ export default function AboutMe() {
                 <img
                   src="/alicjajankiewicz1.webp"
                   alt="Alicja Jankiewicz – psycholog i psychoterapeuta psychodynamiczny w Gdańsku Jasieniu (ul. Kartuska 356a)"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover object-top filter brightness-[1.01] contrast-[0.99] hover:scale-105 transition-transform duration-700"
                   referrerPolicy="no-referrer"
                 />

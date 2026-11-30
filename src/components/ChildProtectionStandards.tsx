@@ -63,7 +63,7 @@ export default function ChildProtectionStandards({ onBackToHome }: ChildProtecti
             Standardy uwzględniają zrozumienie ich zapisu przez osoby małoletnie oraz ich opiekunów prawnych. Zasadą wszystkich działań podejmowanych przez psychoterapeutę jest działanie dla dobra dziecka i w jego najlepszym interesie. Psychoterapeuta traktuje dziecko z szacunkiem oraz uwzględnia jego potrzeby.
           </p>
           <p className="border-l-2 border-brand-primary pl-4 py-1 bg-brand-primary/5 text-brand-charcoal">
-            Niedopuszczalne jest stosowanie wobec dziecka przemocy w jakiejkolwiek formie. Psychoterapeuta działa w ramach obowiązującego prawa, przepisów wewnętrznych jednoosobowej działalności gospodarczej, niniejszych Standardów Ochrony Dzieci przez krzywdzeniem, przepisów dotyczących RODO oraz swoich kompetencji.
+            Niedopuszczalne jest stosowanie wobec dziecka przemocy w jakiejkolwiek formie. Psychoterapeuta działa w ramach obowiązującego prawa, przepisów wewnętrznych jednoosobowej działalności gospodarczej, niniejszych Standardów Ochrony Dzieci przed krzywdzeniem, przepisów dotyczących RODO oraz swoich kompetencji.
           </p>
         </div>
       )
@@ -99,7 +99,7 @@ export default function ChildProtectionStandards({ onBackToHome }: ChildProtecti
       content: (
         <div className="space-y-3 text-sm text-brand-muted">
           <p><strong>1. Małoletni/dziecko</strong> – każda osoba do ukończenia 18. roku życia.</p>
-          <p><strong>2. Psychoterapeuta</strong> – osoba będąca właścicielem jednoosobowej działalności gospodarczej, posiadająca kwalifikacje do pracy z dziećmi i młodzieżą, prowadząca psychoterapię, psychoedukację, socjoterapię, poradnictwo, terapia psychologiczną i pedagogiczną.</p>
+          <p><strong>2. Psychoterapeuta</strong> – osoba będąca właścicielem jednoosobowej działalności gospodarczej, posiadająca kwalifikacje do pracy z dziećmi i młodzieżą, prowadząca psychoterapię, psychoedukację, socjoterapię, poradnictwo, terapię psychologiczną i pedagogiczną.</p>
           <p><strong>3. Standardy</strong> – niniejsze Standardy Ochrony Dzieci przed krzywdzeniem.</p>
           <p><strong>4. Siedziba</strong> – miejsce prowadzenia przez psychoterapeutę wszelkich aktywności z dziećmi (Gdańsk, ul. Kartuska 356a).</p>
           <p><strong>5. Personel/pracownik/współpracownik</strong> – osoba zatrudniona lub współpracująca z psychoterapeutą w ramach jego działalności.</p>
@@ -148,7 +148,7 @@ export default function ChildProtectionStandards({ onBackToHome }: ChildProtecti
       title: "Zasady ochrony prywatności i wizerunku dziecka",
       content: (
         <div className="space-y-3">
-          <p>1. Psychoterapeuta gwarantuje przestrzeganie najwyższych standardsów ochrony danych osobowych małoletnich zgodnie z przepisami prawa (RODO).</p>
+          <p>1. Psychoterapeuta gwarantuje przestrzeganie najwyższych standardów ochrony danych osobowych małoletnich zgodnie z przepisami prawa (RODO).</p>
           <p>2. Zabezpiecza się wizerunek i tożsamość dzieci ze szczególną dbałością o ich prawo do intymności i prywatności.</p>
           <p>3. Każda forma rejestracji audio/wideo sesji na cele superwizyjne wymaga bezwzględnej pisemnej zgody opiekuna prawnego dziecka (Załącznik nr 4).</p>
           <p>4. Standardem i dobrym zwyczajem jest również uzyskanie dobrowolnej zgody od samego dziecka (wyrażonej chociażby ustnie).</p>
@@ -162,7 +162,7 @@ export default function ChildProtectionStandards({ onBackToHome }: ChildProtecti
       title: "Dostępność informacji o przeciwdziałaniu przemocy wobec dzieci",
       content: (
         <div className="space-y-3">
-          <p>1. Wiidocznym i ogólnodostępnym miejscu w gabinecie wywieszona jest transparentna karta zawierająca numery telefonów alarmowych, zaufania oraz dane lokalnych placówek oferujących wsparcie dzieciom i rodzinom w kryzysie.</p>
+          <p>1. W widocznym i ogólnodostępnym miejscu w gabinecie wywieszona jest transparentna karta zawierająca numery telefonów alarmowych, zaufania oraz dane lokalnych placówek oferujących wsparcie dzieciom i rodzinom w kryzysie.</p>
           <p>2. Karta z telefonami stanowi Załącznik nr 5 do niniejszych Standardów.</p>
         </div>
       )
@@ -192,7 +192,7 @@ export default function ChildProtectionStandards({ onBackToHome }: ChildProtecti
           <p>1. W przypadku uzyskania informacji o cyberprzemocy wobec dziecka, psychoterapeuta podejmuje działania pomocowo-interwencyjne adekwatne do powagi sytuacji.</p>
           <p>2. W razie posiadania informacji o dostępie małoletniego do treści szkodliwych lub nieodpowiednich dla wieku, psychoterapeuta:</p>
           <ul className="list-disc pl-5 space-y-1 text-sm text-brand-muted">
-            <li>Rozmawia z małoletnim i edukuje ga w zakresie bezpiecznych zachowań sieciowych;</li>
+            <li>Rozmawia z małoletnim i edukuje go w zakresie bezpiecznych zachowań sieciowych;</li>
             <li>Wskazuje opiekunom prawnym potrzebę odpowiedniego monitorowania aktywności cyfrowej dziecka.</li>
           </ul>
         </div>
@@ -215,7 +215,7 @@ export default function ChildProtectionStandards({ onBackToHome }: ChildProtecti
       content: (
         <div className="space-y-3">
           <p>1. Psychoterapeuta wyznacza siebie jako osobę osobiście odpowiedzialną za Standardy Ochrony Dzieci przed krzywdzeniem.</p>
-          <p>2. Standardy są cyklicznie przeglądane, a ich skuteczność is oceniana poprzez ankiety i raporty monitoringu (Załączniki nr 6 i 7).</p>
+          <p>2. Standardy są cyklicznie przeglądane, a ich skuteczność jest oceniana poprzez ankiety i raporty monitoringu (Załączniki nr 6 i 7).</p>
         </div>
       )
     },

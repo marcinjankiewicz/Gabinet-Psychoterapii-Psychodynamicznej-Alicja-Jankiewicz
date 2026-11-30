@@ -715,6 +715,8 @@ export default function ServiceLandingPage({
                 <img
                   src="/alicjajankiewicz1.webp"
                   alt="Alicja Jankiewicz – Psycholog i Psychoterapeuta Psychodynamiczny w Gdańsku"
+                  loading="lazy"
+                  decoding="async"
                   className="w-16 h-16 rounded-2xl object-cover object-top border border-brand-accent/50 shadow-xs"
                 />
                 <div>

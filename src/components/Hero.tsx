@@ -105,49 +105,30 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           transition={{ duration: 0.8, delay: 0.2 }}
           className="relative w-full max-w-md aspect-[4/5] md:aspect-square md:max-w-none rounded-2xl md:rounded-3xl overflow-hidden shadow-soft-lift bg-brand-card"
         >
-          {/* Mobile Image (shown only on mobile phones) */}
-          <img
-            src="/gabinet_2.webp"
-            loading="eager"
-            fetchPriority="high"
-            onError={(e) => {
-              const target = e.currentTarget;
-              const attempts = ['/gabinet_2.webp', '/gabinet.webp'];
-              const currentSrcAttr = target.getAttribute('data-attempt-index') || '0';
-              const nextIndex = parseInt(currentSrcAttr, 10) + 1;
-              if (nextIndex < attempts.length) {
-                target.setAttribute('data-attempt-index', nextIndex.toString());
-                target.src = attempts[nextIndex];
-              } else {
-                target.src = 'https://images.unsplash.com/photo-1527689368864-3a821dbccc34?auto=format&fit=crop&q=80&w=800';
-              }
-            }}
-            alt="Wnętrze Gabinetu Psychoterapii Psychodynamicznej Alicji Jankiewicz w Gdańsku Jasieniu przy ul. Kartuskiej 356a – spokojna przestrzeń do rozmów"
-            className="block md:hidden w-full h-full object-cover object-center hover:scale-105 transition-transform duration-700"
-            referrerPolicy="no-referrer"
-          />
-
-          {/* Tablet & Desktop Image (hidden on mobile phones) */}
-          <img
-            src="/gabinet.webp"
-            loading="eager"
-            fetchPriority="high"
-            onError={(e) => {
-              const target = e.currentTarget;
-              const attempts = ['/gabinet.webp', '/gabinet_2.webp'];
-              const currentSrcAttr = target.getAttribute('data-attempt-index') || '0';
-              const nextIndex = parseInt(currentSrcAttr, 10) + 1;
-              if (nextIndex < attempts.length) {
-                target.setAttribute('data-attempt-index', nextIndex.toString());
-                target.src = attempts[nextIndex];
-              } else {
-                target.src = 'https://images.unsplash.com/photo-1527689368864-3a821dbccc34?auto=format&fit=crop&q=80&w=800';
-              }
-            }}
-            alt="Gabinet Psychoterapii Psychodynamicznej Alicji Jankiewicz w Gdańsku Jasieniu (ul. Kartuska 356a) – bezpieczna, dyskretna przestrzeń terapeutyczna"
-            className="hidden md:block w-full h-full object-cover object-left lg:object-center hover:scale-105 transition-transform duration-700"
-            referrerPolicy="no-referrer"
-          />
+          <picture className="block w-full h-full">
+            <source media="(min-width: 768px)" srcSet="/gabinet.webp" />
+            <img
+              src="/gabinet_2.webp"
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+              onError={(e) => {
+                const target = e.currentTarget;
+                const attempts = ['/gabinet_2.webp', '/gabinet.webp'];
+                const currentSrcAttr = target.getAttribute('data-attempt-index') || '0';
+                const nextIndex = parseInt(currentSrcAttr, 10) + 1;
+                if (nextIndex < attempts.length) {
+                  target.setAttribute('data-attempt-index', nextIndex.toString());
+                  target.src = attempts[nextIndex];
+                } else {
+                  target.src = 'https://images.unsplash.com/photo-1527689368864-3a821dbccc34?auto=format&fit=crop&q=80&w=800';
+                }
+              }}
+              alt="Gabinet Psychoterapii Psychodynamicznej Alicji Jankiewicz w Gdańsku Jasieniu (ul. Kartuska 356a) – spokojna, bezpieczna przestrzeń do rozmów"
+              className="w-full h-full object-cover object-center md:object-left lg:object-center hover:scale-105 transition-transform duration-700"
+              referrerPolicy="no-referrer"
+            />
+          </picture>
           {/* Subtle overlay */}
           <div className="absolute inset-0 bg-brand-primary/5 mix-blend-multiply pointer-events-none" />
         </motion.div>

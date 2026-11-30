@@ -13,6 +13,22 @@ export interface BlogPost {
   isPinned?: boolean;
 }
 
+export type BlogPostSummary = Omit<BlogPost, 'content'> & {
+  content?: string;
+};
+
+export interface PrerenderedBlogPostPayload {
+  post: BlogPost;
+  relatedPosts: BlogPost[];
+}
+
+declare global {
+  interface Window {
+    __PRERENDERED_BLOG_POST__?: PrerenderedBlogPostPayload;
+    __PRERENDERED_BLOG_LIST__?: BlogPostSummary[];
+  }
+}
+
 export interface Service {
   id: string;
   title: string;

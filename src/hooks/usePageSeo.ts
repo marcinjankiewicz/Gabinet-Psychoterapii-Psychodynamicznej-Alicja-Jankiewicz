@@ -10,6 +10,10 @@ export interface PageSeoConfig {
   canonicalPath: string;
   ogType?: 'website' | 'article';
   ogImage?: string;
+  /** Dyrektywa meta robots (domyślnie "index, follow"; np. "noindex, follow" dla 404) */
+  robots?: string;
+  /** Gdy true, hook pomija wszelkie modyfikacje DOM (chroni wyprerenderowane tagi podczas ładowania) */
+  skip?: boolean;
   /** Opcjonalny obiekt Schema.org JSON-LD wstrzykiwany dynamicznie i usuwany przy odmontowaniu */
   jsonLd?: Record<string, unknown> | null;
   jsonLdId?: string;
@@ -48,7 +52,7 @@ function upsertCanonical(href: string) {
 
 /**
  * Konwertuje polską datę publikacji (np. "10 listopada 2026") na format ISO-8601 (YYYY-MM-DD)
- * wymagany w Schema.org BlogPosting (datePublished).
+ * wymagany w Schema.org BlogPosting (datePublished) oraz deterministycznym sortowaniu wpisów.
  */
 export function parsePolishDateToIso(dateStr?: string): string {
   if (!dateStr) return new Date().toISOString().split('T')[0];
@@ -85,7 +89,7 @@ export function parsePolishDateToIso(dateStr?: string): string {
 }
 
 /**
- * Lekki hook zarządzający dynamicznymi metadanymi SEO (<title>, description, canonical, Open Graph)
+ * Lekki hook zarządzający dynamicznymi metadanymi SEO (<title>, description, robots, canonical, Open Graph, Twitter)
  * oraz opcjonalnym wstrzykiwaniem i czyszczeniem danych strukturalnych JSON-LD (np. BlogPosting).
  */
 export function usePageSeo({
@@ -94,18 +98,23 @@ export function usePageSeo({
   canonicalPath,
   ogType = 'website',
   ogImage = DEFAULT_OG_IMAGE,
+  robots = 'index, follow',
+  skip = false,
   jsonLd = null,
   jsonLdId = 'dynamic-page-jsonld',
 }: PageSeoConfig) {
   const serializedJsonLd = jsonLd ? JSON.stringify(jsonLd) : null;
 
   useEffect(() => {
+    if (skip) return;
+
     const canonicalUrl = normalizeCanonicalUrl(canonicalPath);
     const resolvedImage = ogImage && ogImage.startsWith('http') ? ogImage : DEFAULT_OG_IMAGE;
 
     document.title = title;
 
     upsertMeta('meta[name="description"]', 'name', 'description', description);
+    upsertMeta('meta[name="robots"]', 'name', 'robots', robots);
     upsertMeta('meta[property="og:title"]', 'property', 'og:title', title);
     upsertMeta('meta[property="og:description"]', 'property', 'og:description', description);
     upsertMeta('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
@@ -113,10 +122,13 @@ export function usePageSeo({
     upsertMeta('meta[property="og:image"]', 'property', 'og:image', resolvedImage);
     upsertMeta('meta[name="twitter:title"]', 'name', 'twitter:title', title);
     upsertMeta('meta[name="twitter:description"]', 'name', 'twitter:description', description);
+    upsertMeta('meta[name="twitter:image"]', 'name', 'twitter:image', resolvedImage);
     upsertCanonical(canonicalUrl);
-  }, [title, description, canonicalPath, ogType, ogImage]);
+  }, [title, description, canonicalPath, ogType, ogImage, robots, skip]);
 
   useEffect(() => {
+    if (skip) return;
+
     const existing = document.getElementById(jsonLdId);
     if (existing) {
       existing.remove();
@@ -136,5 +148,5 @@ export function usePageSeo({
         cleanup.remove();
       }
     };
-  }, [serializedJsonLd, jsonLdId]);
+  }, [serializedJsonLd, jsonLdId, skip]);
 }
