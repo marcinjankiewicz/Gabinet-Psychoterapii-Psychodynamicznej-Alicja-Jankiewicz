@@ -1,32 +1,48 @@
-name: Build and Deploy Site & Prerendered Blog to Seohost
+name: Build and Deploy Site to Seohost
 
 on:
+  # 1. Automatyczne wdrożenie po każdej zmianie kodu w gałęzi main (np. z AI Studio)
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'public/sitemap.xml'
+      - 'README.md'
+
+  # 2. Ręczne uruchomienie jednym przyciskiem w zakładce Actions
   workflow_dispatch:
+
+  # 3. Automatyczna nocna aktualizacja (nowe wpisy blogowe dodane przez Alicję w Firebase)
   schedule:
-    - cron: '0 3 * * *' # Codziennie o 3:00 nad ranem czasu UTC
+    - cron: '0 3 * * *' # Codziennie o 3:00 UTC (4:00 zimą / 5:00 latem w Polsce)
+
+# Zapobiega nakładaniu się dwóch jednoczesnych wysyłek na FTP
+concurrency:
+  group: deploy-seohost-production
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
-  deploy:
+  build-and-deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Pobierz kod repozytorium
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Zainstaluj Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Install dependencies
+      - name: Zainstaluj zależności projektu
         run: npm install
 
-      - name: Build application (sitemap + Vite build + blog prerender)
+      - name: Zbuduj stronę (sitemap + Vite build + prerender bloga)
         run: npm run build
 
-      - name: Sync built dist/ (including sitemap.xml and prerendered blog/) to Seohost FTP
+      - name: Wyślij gotową stronę (dist/) na Seohost FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -36,10 +52,10 @@ jobs:
           port: 21
           local-dir: ./dist/
           server-dir: ./domains/gabinetpsychologagdansk.pl/public_html/
-          state-name: .ftp-deploy-sync-state-dist.json
+          state-name: .ftp-deploy-sync-state-site.json
           dangerous-clean-slate: false
 
-      - name: Commit updated sitemap.xml to repository
+      - name: Zapisz zaktualizowaną sitemap.xml w repozytorium
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
