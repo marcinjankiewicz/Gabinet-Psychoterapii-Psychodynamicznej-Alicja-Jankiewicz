@@ -32,7 +32,14 @@ export default defineConfig(() => {
         },
       },
     },
+    optimizeDeps: {
+      // Wszystkie 6 punktów wejścia HTML ładują ten sam /src/main.tsx — skanuj wyłącznie index.html,
+      // co przyspiesza start i pre-warming serwera deweloperskiego.
+      entries: ['index.html'],
+    },
     server: {
+      port: 3000,
+      host: '0.0.0.0',
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

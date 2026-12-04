@@ -3,9 +3,26 @@ import { useParams, Link } from 'react-router-dom';
 import { fetchBlogPosts } from '../lib/firebase';
 import { slugify } from '../lib/slugify';
 import { BlogPost } from '../types';
-import { Calendar, Clock, ArrowLeft, ArrowRight, User, BookOpen, MapPin } from 'lucide-react';
+import {
+  Calendar,
+  Clock,
+  ArrowLeft,
+  ArrowRight,
+  User,
+  BookOpen,
+  MapPin,
+  RefreshCw,
+} from 'lucide-react';
 import BlogContentRenderer from './BlogContentRenderer';
 import { CANONICAL_BASE_URL, parsePolishDateToIso, usePageSeo } from '../hooks/usePageSeo';
+
+type PostLoadStatus = 'loading' | 'found' | 'not_found' | 'error';
+
+interface PostViewState {
+  status: PostLoadStatus;
+  resolvedSlug: string;
+  post: BlogPost | null;
+}
 
 function matchesSlug(post: BlogPost, targetSlug?: string): boolean {
   if (!targetSlug) return false;
@@ -26,75 +43,140 @@ function getPreloadedMatch(targetSlug?: string): { post: BlogPost; allPosts: Blo
   return null;
 }
 
+function readCachedBlogPosts(): BlogPost[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const saved = localStorage.getItem('alicja_jankiewicz_blog_posts_v2');
+    if (!saved) return [];
+    const parsed = JSON.parse(saved);
+    return Array.isArray(parsed) ? (parsed as BlogPost[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function BlogPostDetail({ onOpenBooking }: { onOpenBooking: () => void }) {
   const { slug } = useParams<{ slug: string }>();
+  const currentSlug = slug || '';
 
-  const initialPreloaded = getPreloadedMatch(slug);
-  const [post, setPost] = useState<BlogPost | null>(() => initialPreloaded?.post ?? null);
+  const initialPreloaded = getPreloadedMatch(currentSlug);
+  const [viewState, setViewState] = useState<PostViewState>(() => ({
+    status: initialPreloaded ? 'found' : 'loading',
+    resolvedSlug: currentSlug,
+    post: initialPreloaded?.post ?? null,
+  }));
   const [allPosts, setAllPosts] = useState<BlogPost[]>(() => initialPreloaded?.allPosts ?? []);
-  const [loading, setLoading] = useState<boolean>(() => !initialPreloaded);
+  const [retryToken, setRetryToken] = useState(0);
 
   const allPostsRef = useRef<BlogPost[]>(allPosts);
   allPostsRef.current = allPosts;
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [slug]);
+  }, [currentSlug]);
 
   useEffect(() => {
     let active = true;
 
-    // 1. Sprawdź natychmiast dane wstrzyknięte w HTML lub zapisane w pamięci SPA
-    const preloadedMatch = getPreloadedMatch(slug);
+    // 1. Sprawdź natychmiast dane wstrzyknięte w statyczny HTML lub zapisane w pamięci SPA
+    const preloadedMatch = getPreloadedMatch(currentSlug);
     const inMemoryMatch =
-      !preloadedMatch && slug
-        ? allPostsRef.current.find((p) => matchesSlug(p, slug) && !!p.content)
+      !preloadedMatch && currentSlug
+        ? allPostsRef.current.find((p) => matchesSlug(p, currentSlug) && !!p.content)
         : null;
+    const immediatePost = preloadedMatch?.post ?? inMemoryMatch ?? null;
 
     if (preloadedMatch) {
-      setPost(preloadedMatch.post);
+      setViewState({
+        status: 'found',
+        resolvedSlug: currentSlug,
+        post: preloadedMatch.post,
+      });
       if (allPostsRef.current.length <= preloadedMatch.allPosts.length) {
         setAllPosts(preloadedMatch.allPosts);
       }
-      setLoading(false);
     } else if (inMemoryMatch) {
-      setPost(inMemoryMatch);
-      setLoading(false);
+      setViewState({
+        status: 'found',
+        resolvedSlug: currentSlug,
+        post: inMemoryMatch,
+      });
     } else {
-      setPost(null);
-      setLoading(true);
+      setViewState({
+        status: 'loading',
+        resolvedSlug: currentSlug,
+        post: null,
+      });
     }
 
     async function loadPost() {
       try {
         const posts = await fetchBlogPosts();
         if (!active) return;
+
+        // Pusta odpowiedź kolekcji (np. przerwane/puste połączenie offline) nigdy nie powinna
+        // nadpisywać załadowanego wpisu ani wyzwalać fałszywego noindex.
+        if (posts.length === 0) {
+          if (immediatePost) return;
+
+          const cached = readCachedBlogPosts();
+          const cachedMatch = cached.find((p) => matchesSlug(p, currentSlug));
+          if (cachedMatch) {
+            setAllPosts(cached);
+            setViewState({
+              status: 'found',
+              resolvedSlug: currentSlug,
+              post: cachedMatch,
+            });
+          } else {
+            setViewState({
+              status: 'error',
+              resolvedSlug: currentSlug,
+              post: null,
+            });
+          }
+          return;
+        }
+
         setAllPosts(posts);
-        const found = posts.find((p) => matchesSlug(p, slug));
-        setPost(found || null);
+        const found = posts.find((p) => matchesSlug(p, currentSlug));
+        if (found) {
+          setViewState({
+            status: 'found',
+            resolvedSlug: currentSlug,
+            post: found,
+          });
+        } else {
+          // Wyłącznie po pełnej, niepustej odpowiedzi z Firestore potwierdzającej brak sluga
+          setViewState({
+            status: 'not_found',
+            resolvedSlug: currentSlug,
+            post: null,
+          });
+        }
       } catch (err) {
         console.error('Failed to fetch blog post from Firestore, checking cache:', err);
         if (!active) return;
-        // Jeśli mamy już wyprerenderowany lub buforowany wpis, zachowaj go
-        if (preloadedMatch || inMemoryMatch) return;
+        // Jeśli mamy już wyprerenderowany lub buforowany wpis, zachowaj go bez zmian
+        if (immediatePost) return;
 
-        const saved = localStorage.getItem('alicja_jankiewicz_blog_posts_v2');
-        if (saved) {
-          try {
-            const parsed: BlogPost[] = JSON.parse(saved);
-            setAllPosts(parsed);
-            const found = parsed.find((p) => matchesSlug(p, slug));
-            setPost(found || null);
-          } catch {
-            setAllPosts([]);
-            setPost(null);
-          }
+        const cached = readCachedBlogPosts();
+        const cachedMatch = cached.find((p) => matchesSlug(p, currentSlug));
+        if (cachedMatch) {
+          setAllPosts(cached);
+          setViewState({
+            status: 'found',
+            resolvedSlug: currentSlug,
+            post: cachedMatch,
+          });
         } else {
-          setAllPosts([]);
-          setPost(null);
+          // Błąd sieci / przerwanie żądania przez crawlera to NIE 404 — nigdy nie ustawiaj noindex
+          setViewState({
+            status: 'error',
+            resolvedSlug: currentSlug,
+            post: null,
+          });
         }
-      } finally {
-        if (active) setLoading(false);
       }
     }
 
@@ -102,9 +184,16 @@ export default function BlogPostDetail({ onOpenBooking }: { onOpenBooking: () =>
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [currentSlug, retryToken]);
 
-  const resolvedSlug = post ? post.slug || slugify(post.title) : slug || '';
+  const isCurrentSlugSynced = viewState.resolvedSlug === currentSlug;
+  const activeStatus: PostLoadStatus = isCurrentSlugSynced ? viewState.status : 'loading';
+  const post = isCurrentSlugSynced ? viewState.post : null;
+
+  const isConfirmedNotFound = activeStatus === 'not_found';
+  const shouldSkipSeo = activeStatus === 'loading' || activeStatus === 'error';
+
+  const resolvedSlug = post ? post.slug || slugify(post.title) : currentSlug;
   const canonicalPath = resolvedSlug ? `/blog/${resolvedSlug}` : '/blog';
   const seoTitle = post
     ? `${post.title} | Blog Psychologiczny – Alicja Jankiewicz Gdańsk`
@@ -155,8 +244,8 @@ export default function BlogPostDetail({ onOpenBooking }: { onOpenBooking: () =>
     canonicalPath,
     ogType: post ? 'article' : 'website',
     ogImage: seoImage,
-    robots: !loading && !post ? 'noindex, follow' : 'index, follow',
-    skip: loading && !post,
+    robots: isConfirmedNotFound ? 'noindex, follow' : 'index, follow',
+    skip: shouldSkipSeo,
     jsonLd: blogPostingSchema,
     jsonLdId: 'blog-posting-schema-jsonld',
   });
@@ -169,8 +258,40 @@ export default function BlogPostDetail({ onOpenBooking }: { onOpenBooking: () =>
     return [...sameCategory, ...differentCategory].slice(0, 3);
   }, [post, allPosts]);
 
-  if (loading && !post) {
+  if (activeStatus === 'loading') {
     return <div className="py-24 text-center text-brand-muted">Ładowanie artykułu...</div>;
+  }
+
+  if (activeStatus === 'error') {
+    return (
+      <section className="py-16 md:py-24 max-w-[760px] mx-auto px-6 text-center">
+        <div className="bg-brand-card/75 border border-brand-accent/40 rounded-3xl p-8 sm:p-12 shadow-soft-lift flex flex-col items-center gap-5">
+          <h1 className="text-2xl sm:text-3xl font-serif font-semibold text-brand-primary leading-tight">
+            Chwilowy problem z wczytaniem artykułu
+          </h1>
+          <p className="text-brand-muted font-sans font-light text-sm sm:text-base leading-relaxed max-w-lg">
+            Nie udało się nawiązać połączenia z bazą artykułów. Sprawdź połączenie z internetem i spróbuj ponownie.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3.5 pt-2">
+            <button
+              type="button"
+              onClick={() => setRetryToken((prev) => prev + 1)}
+              className="inline-flex items-center gap-2 bg-brand-primary hover:bg-brand-primary/95 text-white font-serif font-medium text-sm px-6 py-3 rounded-xl shadow-soft-lift transition-all cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Spróbuj ponownie
+            </button>
+            <Link
+              to="/blog"
+              className="inline-flex items-center gap-2 bg-brand-bg hover:bg-white text-brand-primary border border-brand-primary/20 font-serif font-medium text-sm px-6 py-3 rounded-xl transition-all"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Wróć do listy wpisów
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
   }
 
   if (!post) {
